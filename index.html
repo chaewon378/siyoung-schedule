@@ -249,14 +249,15 @@
   .hint{font-size:11.5px;color:#A79E96;margin:6px 0 0 3px;font-weight:600}
   .hint b{color:#C98A63}
 
-  .stickers{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .stickers{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+  @media (max-width:359px){ .stickers{grid-template-columns:repeat(4,1fr)} }
   .st{
     border:1.5px solid transparent;border-radius:14px;background:#fff;
     padding:9px 2px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;
     box-shadow:0 1px 4px rgba(176,136,104,.08);
   }
   .st .e{font-size:21px;line-height:1.1}
-  .st .n{font-size:11px;font-weight:800;color:#6E6879;letter-spacing:-.3px}
+  .st .n{font-size:11px;font-weight:800;color:#6E6879;letter-spacing:-.3px;white-space:nowrap}
   .st[aria-pressed="true"]{border-color:currentColor;transform:translateY(-1px)}
   .st[aria-pressed="true"] .n{color:currentColor}
   .st:active{transform:scale(.96)}
@@ -464,7 +465,9 @@
     travel:   { name:'여행',    emoji:'✈️', bg:'#D9F0FF', ink:'#117FA8' },
     hospital: { name:'병원',    emoji:'🏥', bg:'#FFE6DC', ink:'#CC5527' },
     park:     { name:'놀이공원', emoji:'🎡', bg:'#FFF4C9', ink:'#A98608' },
-    meal:     { name:'식사',    emoji:'🍽️', bg:'#F6EAD8', ink:'#9A6B2F' }
+    meal:     { name:'식사',    emoji:'🍽️', bg:'#F6EAD8', ink:'#9A6B2F' },
+    kindergarten: { name:'유치원', emoji:'🎒', bg:'#DCF3EF', ink:'#0E7C6F' },
+    picnic:   { name:'나들이',  emoji:'🧺', bg:'#EAF4D3', ink:'#5D7C1C' }
   };
   var STICKER_KEYS = Object.keys(STICKERS);
   var DOW = ['일','월','화','수','목','금','토'];
