@@ -387,7 +387,7 @@
       <input type="time" id="fTime" aria-label="시간">
       <button class="allday-btn" id="fAllday" type="button">종일</button>
     </div>
-    <p class="hint" id="repeatHint" hidden>매주 <b id="hintDow">금</b>요일 반복되는 일정이에요 · 이 날짜만 저장하면 따로 분리돼요</p>
+    <p class="hint" id="repeatHint" hidden>매주 <b id="hintDow">금</b>요일 반복되는 일정이에요 · 메모는 이 날짜에만 저장돼요</p>
   </div>
 
   <div class="field">
@@ -513,8 +513,9 @@
       if(raw){
         var o = JSON.parse(raw);
         if(o && Array.isArray(o.events)){
-          state.events = o.events.filter(validEvent);
+          state.events = o.events.filter(validEvent).map(normalizeEvent);
           state.seeded = !!o.seeded;
+          save();                     // 예전 메모를 날짜별로 옮긴 결과를 바로 반영
           return;
         }
       }
@@ -543,9 +544,11 @@
       {d:todayIdx, t:'12:30', s:'meal', m:'가족 점심'}
     ];
     samples.forEach(function(x){
+      var ds = iso(addDays(mon, x.d));
+      var memos = {}; memos[ds] = x.m;
       state.events.push({
-        id: uid(), date: iso(addDays(mon, x.d)), time: x.t, allDay:false,
-        sticker: x.s, memo: x.m, repeat:true, exceptions: [], sample:true,
+        id: uid(), date: ds, time: x.t, allDay:false,
+        sticker: x.s, memo:'', memos: memos, repeat:true, exceptions: [], sample:true,
         createdAt: Date.now()
       });
     });
@@ -554,6 +557,37 @@
   /* ===================== 조회 ===================== */
   function isException(ev, dateStr){
     return !!(ev.exceptions && ev.exceptions.indexOf(dateStr) !== -1);
+  }
+  // 반복 일정의 메모는 날짜별로 따로 저장한다 (ev.memos[날짜] = 메모)
+  // → 시간·스티커는 매주 똑같이 보이지만 메모는 적은 날짜에만 남는다.
+  function memoFor(ev, dateStr){
+    if(!ev) return '';
+    if(ev.repeat){
+      return (ev.memos && typeof ev.memos[dateStr] === 'string') ? ev.memos[dateStr] : '';
+    }
+    return ev.memo || '';
+  }
+  function setMemoFor(ev, dateStr, memo){
+    if(!ev) return;
+    if(ev.repeat){
+      if(!ev.memos || typeof ev.memos !== 'object' || Array.isArray(ev.memos)) ev.memos = {};
+      if(memo) ev.memos[dateStr] = memo; else delete ev.memos[dateStr];
+    } else {
+      ev.memo = memo || '';
+    }
+  }
+  // 예전 데이터 정리: 반복 일정에 붙어 있던 메모는 그 일정이 시작한 날짜에만 남긴다
+  function normalizeEvent(ev){
+    if(!ev) return ev;
+    if(ev.repeat){
+      if(!ev.memos || typeof ev.memos !== 'object' || Array.isArray(ev.memos)) ev.memos = {};
+      var old = typeof ev.memo === 'string' ? ev.memo.trim().slice(0,60) : '';
+      if(old && !ev.memos[ev.date]) ev.memos[ev.date] = old;
+      ev.memo = '';
+    } else {
+      delete ev.memos;
+    }
+    return ev;
   }
   // 해당 날짜에 보이는 일정들 (반복 일정은 그 요일마다 생성)
   function eventsFor(dateStr){
@@ -635,6 +669,7 @@
       if(list.length){
         html += '<div class="evs">';        for(var k=0;k<list.length;k++){
           var it = list[k], ev = it.ev, st = STICKERS[ev.sticker];
+          var evMemo = memoFor(ev, ds);
           html += '<button class="ev" data-ev="'+esc(ev.id)+'" data-date="'+ds+'" data-series="'+(it.series?1:0)+'"'+
                   ' style="--ebg:'+st.bg+';--eink:'+st.ink+'">'+
                     '<span class="ev-ico">'+st.emoji+'</span>'+
@@ -643,7 +678,7 @@
                         '<span class="ev-name">'+st.name+(ev.sample?'<span class="ev-flag">예시</span>':'')+'</span>'+
                         '<span class="ev-time'+(ev.time?'':' fullday')+'">'+fmtTime(ev.time)+'</span>'+
                       '</span>'+
-                      (ev.memo?'<span class="ev-memo">'+esc(ev.memo)+'</span>':'')+
+                      (evMemo?'<span class="ev-memo">'+esc(evMemo)+'</span>':'')+
                     '</span>'+
                   '</button>';
         }
@@ -717,7 +752,7 @@
     $('fRepeatSwitch').setAttribute('aria-checked', repeatOn ? 'true' : 'false');
     $('fRepeatRow').setAttribute('aria-pressed', repeatOn ? 'true' : 'false');
     $('fRepeatSub').textContent = repeatOn
-      ? '매주 ' + DOW[dowOf($('fDate').value || todayISO())] + '요일마다 자동으로 보여요'
+      ? '매주 ' + DOW[dowOf($('fDate').value || todayISO())] + '요일마다 보여요 · 메모는 그 날짜에만 남아요'
       : '학원처럼 매주 같은 요일 일정에 켜 두세요';
   }
   function updateDateDow(){
@@ -744,7 +779,7 @@
       $('fDate').value = edit.series ? edit.dateStr : ev.date;
       $('fDate').disabled = !!edit.series;
       $('fTime').value = ev.time || '';
-      $('fMemo').value = ev.memo || '';
+      $('fMemo').value = memoFor(ev, edit.series ? edit.dateStr : ev.date);
       setAllDay(!ev.time);
       setRepeat(ev.repeat);
       if(edit.series){
@@ -776,7 +811,7 @@
     pickSticker(selSticker);
     updateDateDow();
     $('fRepeatSub').textContent = repeatOn
-      ? '매주 ' + DOW[dowOf($('fDate').value || todayISO())] + '요일마다 자동으로 보여요'
+      ? '매주 ' + DOW[dowOf($('fDate').value || todayISO())] + '요일마다 보여요 · 메모는 그 날짜에만 남아요'
       : '학원처럼 매주 같은 요일 일정에 켜 두세요';
 
     showSheet('sheet');
@@ -804,10 +839,12 @@
     var memo = $('fMemo').value.trim().slice(0,60);
 
     if(!edit){
-      state.events.push({
-        id: uid(), date: date, time: time, sticker: selSticker, memo: memo,
+      var novo = {
+        id: uid(), date: date, time: time, sticker: selSticker, memo: '',
         repeat: repeatOn, exceptions: repeatOn ? [] : [], createdAt: Date.now()
-      });
+      };
+      setMemoFor(novo, date, memo);
+      state.events.push(novo);
       save(); render(); closeSheets();
       toast(repeatOn ? '매주 '+DOW[dowOf(date)]+'요일 일정으로 저장했어요' : '일정을 추가했어요');
       return;
@@ -818,14 +855,16 @@
 
     if(edit.series){
       if(repeatOn){
-        // 반복 전체 수정 (요일·시작일은 그대로)
-        ev.time = time; ev.sticker = selSticker; ev.memo = memo;
+        // 반복 전체 수정 (요일·시작일은 그대로) — 시간·스티커는 모두, 메모는 이 날짜만
+        ev.time = time; ev.sticker = selSticker;
+        setMemoFor(ev, edit.dateStr, memo);
         save(); render(); closeSheets();
-        toast('이 요일 반복 일정을 모두 고쳤어요');
+        toast('반복 일정을 모두 고쳤어요 · 메모는 이 날짜에만');
       } else {
         // 이 날짜만 따로 떼어내기
         if(!ev.exceptions) ev.exceptions = [];
         if(ev.exceptions.indexOf(edit.dateStr) === -1) ev.exceptions.push(edit.dateStr);
+        setMemoFor(ev, edit.dateStr, '');     // 원본 쪽 이 날짜 메모는 정리
         state.events.push({
           id: uid(), date: edit.dateStr, time: time, sticker: selSticker, memo: memo,
           repeat: false, exceptions: [], createdAt: Date.now()
@@ -836,12 +875,24 @@
       return;
     }
 
-    ev.date = date; ev.time = time; ev.sticker = selSticker; ev.memo = memo;
+    var wasRepeat = !!ev.repeat;
+    var oldDate = ev.date;
+    var dowChanged = wasRepeat && repeatOn && ev.date !== date && dowOf(ev.date) !== dowOf(date);
+
+    ev.date = date; ev.time = time; ev.sticker = selSticker;
+
     if(repeatOn){
-      if(!ev.repeat){ ev.repeat = true; ev.exceptions = ev.exceptions || []; }
-    } else if(ev.repeat){
+      if(!wasRepeat){ ev.repeat = true; ev.exceptions = []; ev.memos = {}; }
+      if(dowChanged){ ev.exceptions = []; ev.memos = {}; }  // 요일이 바뀌면 이전 날짜 기준 메모·예외는 정리
+      if(ev.memos && ev.memos[oldDate] && oldDate !== date && !dowChanged){
+        ev.memos[date] = ev.memos[oldDate]; delete ev.memos[oldDate];
+      }
+      setMemoFor(ev, date, memo);
+    } else {
       ev.repeat = false;
       ev.exceptions = [];
+      delete ev.memos;
+      ev.memo = memo;
     }
     save(); render(); closeSheets();
     toast('저장했어요');
@@ -866,6 +917,7 @@
     if(!ev) return;
     if(!ev.exceptions) ev.exceptions = [];
     if(ev.exceptions.indexOf(edit.dateStr) === -1) ev.exceptions.push(edit.dateStr);
+    if(ev.memos) delete ev.memos[edit.dateStr];
     save(); render(); closeSheets();
     toast('이 날짜 일정만 지웠어요');
   }
@@ -903,18 +955,26 @@
       var added = 0, updated = 0;
       list.forEach(function(raw){
         if(!raw || !STICKERS[raw.sticker]) return;
+        var memos = {};
+        if(raw.memos && typeof raw.memos === 'object' && !Array.isArray(raw.memos)){
+          Object.keys(raw.memos).forEach(function(k){
+            if(/^\d{4}-\d{2}-\d{2}$/.test(k) && raw.memos[k]) memos[k] = String(raw.memos[k]).slice(0,60);
+          });
+        }
         var e = {
           id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
           date: String(raw.date||'').slice(0,10),
           time: raw.time ? String(raw.time).slice(0,5) : '',
           sticker: raw.sticker,
           memo: String(raw.memo||'').slice(0,60),
+          memos: memos,
           repeat: !!raw.repeat,
           exceptions: Array.isArray(raw.exceptions) ? raw.exceptions : [],
           sample: !!raw.sample,
           createdAt: raw.createdAt || Date.now()
         };
         if(!validEvent(e)) return;
+        normalizeEvent(e);
         var idx = -1;
         for(var i=0;i<state.events.length;i++){ if(state.events[i].id === e.id){ idx = i; break; } }
         if(idx >= 0){ state.events[idx] = e; updated++; }
